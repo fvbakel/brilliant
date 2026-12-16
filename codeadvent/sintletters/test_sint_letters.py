@@ -40,4 +40,13 @@ class TestWalker(unittest.TestCase):
         print(f"result={result}")
         sha256 = hashlib.sha256(result.encode('utf-8')).hexdigest()
         self.assertEqual(sha256,"d93801e79cfa9bd23f0402a6cb475cecc7a5a2c3d8b256daf8227bff465fae26")
+
+    def test_part3(self):
+        instructions = sl.instructions_from_file("aoc-2026-pre-1-challenge-2.txt")
         
+        walker = sl.Walker()
+        walker.walk(instructions)
+        result = walker.get_result()
+        print(f"result={result}")
+        sha256 = hashlib.sha256(result.encode('utf-8')).hexdigest()
+        self.assertEqual(sha256,"78dd4357d2a9bf009290c5c318ce51217b25220cc50f2922ce6357358c1e727d")

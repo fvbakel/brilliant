@@ -45,7 +45,7 @@ d93801e79cfa9bd23f0402a6cb475cecc7a5a2c3d8b256daf8227bff465fae26
 
 ## Bonus
 Als je je oplossing wil benchmarken staat hier nog een grotere invoer:
-aoc-2026-pre-1-challenge-1-and-2.zip
+https://drive.google.com/file/d/1OlSidy4EH3b8NxB_hlzmZHk83-YG37JI/view
 
 SHA-256 hash van de uitvoer van challenge-2.txt (alleen de letters):
 
