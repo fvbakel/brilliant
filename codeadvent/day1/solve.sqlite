@@ -1,0 +1,9 @@
+.headers off
+DROP TABLE IF EXISTS "input";
+CREATE TABLE IF NOT EXISTS "input"(
+"ID" TEXT);
+.import input.txt input
+select "Most often";
+select ID, count(*) from input group by ID order by count(*) desc limit 3;
+select "Least often";
+select ID, count(*) from input group by ID order by count(*) asc limit 3;
