@@ -13,4 +13,15 @@ class TestColorRobot(unittest.TestCase):
 
         self.assertEqual(robot.calculate_distance(instructions="vvvvvv"),35)
 
+    def test_reorder_to_max_distance(self):
+        robot = cr.ColorRobot()
+        self.assertEqual(robot.reorder_to_max_distance(waypoints="vrvbvg"),"rvvvbg")
+
+        new_order = robot.reorder_to_max_distance(waypoints="groovyyoyo")
+        self.assertEqual(robot.calculate_distance(instructions=new_order),55)
+
+        new_order = robot.reorder_to_max_distance(waypoints="roygbvroygbvroygbv")
+        self.assertEqual(robot.calculate_distance(instructions=new_order),103)
+
+
 
