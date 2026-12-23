@@ -42,3 +42,38 @@ class TestPlaces(unittest.TestCase):
         self.assertTrue(collection.places['WJG'].solved)
         self.assertEqual(collection.places['WJG'].x,14361)
         self.assertEqual(collection.places['WJG'].y,13845)
+
+        collection.solve()
+        #10495,13511
+        self.assertTrue(collection.places['SHOVEL'].solved)
+        self.assertEqual(collection.places['SHOVEL'].x,10495)
+        self.assertEqual(collection.places['SHOVEL'].y,13511)
+
+
+    def test_sympy_solver_on_example(self):
+        
+        collection = sh.PlaceCollection("test_input.txt")
+        shovel = collection.places['SHOVEL']
+        definitions = collection.get_all_related_definitions(shovel)
+        solver = sh.SympySolver(definitions)
+
+        self.assertTrue(len(solver.equations),len(definitions))
+        solver.solve()
+
+        self.assertTrue(shovel.solved)
+        self.assertEqual(shovel.x,10185)
+        self.assertEqual(shovel.y,13797)
+
+    def test_sympy_solver_on_input(self):
+        
+        collection = sh.PlaceCollection("input.txt")
+        shovel = collection.places['SHOVEL']
+        definitions = collection.get_all_related_definitions(shovel)
+        solver = sh.SympySolver(definitions)
+
+        self.assertTrue(len(solver.equations),len(definitions))
+        solver.solve()
+
+        self.assertTrue(shovel.solved)
+        self.assertEqual(shovel.x,10495)
+        self.assertEqual(shovel.y,13511)
