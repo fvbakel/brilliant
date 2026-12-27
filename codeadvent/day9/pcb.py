@@ -1,14 +1,119 @@
 from enum import Enum
 
-class TileType(Enum):
-    OBSTRUCTION     = "#"
-    DAMAGED         = "."
-    VERTICAL        = "|"
-    HORIZONTAL      = "-"
-    RIGHT_DOWN      = "F"
-    LEFT_DOWN       = "7"
-    RIGHT_UP        = "L"
-    LEFT_UP         = "J"
+class ExtendedEnum(Enum):
+
+    @classmethod
+    def list(cls):
+        return list(map(lambda c: c.value, cls))
+
+class Direction(ExtendedEnum):
+    UP      = 'UP'
+    DOWN    = 'DOWN'
+    LEFT    = 'LEFT'
+    RIGHT   = 'RIGHT'
+
+class TileType():
+
+    def __init__(self,name:str,available_directions:set[Direction],damaged:bool = False):
+        self.name = name
+        self.damaged = damaged
+        self.available_directions = available_directions
+        self.blocked_directions = set(Direction.list()) - self.available_directions
+
+TILE_TYPES = {
+    "#":TileType('#',set()),
+    ".":TileType('.',set(),True),
+    "|":TileType('|',{Direction.UP,Direction.DOWN}),
+    "-":TileType('-',{Direction.LEFT,Direction.RIGHT}),
+    "F":TileType('F',{Direction.DOWN,Direction.RIGHT}),
+    "7":TileType('7',{Direction.DOWN,Direction.LEFT}),
+    "L":TileType('L',{Direction.UP,Direction.RIGHT}),
+    "J":TileType('J',{Direction.UP,Direction.LEFT}),
+}
+
+LEFT_BLOCKED    = ("#","|","7","J")
+RIGHT_BLOCKED   = ('#',"|","L","F")
+UP_BLOCKED      = ("#","-","L","J")
+DOWN_BLOCKED    = ('#',"-","F","7")
+
+LEFT_CONNECT    = ("F","-","L")
+RIGHT_CONNECT   = ("7","-","J")
+UP_CONNECT      = ("F","|","7")
+DOWN_CONNECT    = ("L","|","J")
+
+class Tile:
+
+    def __init__(self,pcb:PCB,name:str,row_index:int,col_index:int):
+        self.pcb = pcb
+        self.org_name = name
+        self.tile_type = TILE_TYPES[name]
+        self.row_index = row_index
+        self.col_index = col_index
+        self.connected:dict[Direction,Tile] = dict()
+        self.visited = False
+
+    @property
+    def has_up(self):
+        return self.row_index > 0
+    
+    @property
+    def up(self):
+        return self.pcb.tiles[self.row_index-1][self.col_index]
+
+    @property
+    def up_type(self):
+        if self.has_up:
+            return self.up.tile_type
+        else:
+            return TILE_TYPES['#']
+
+    @property
+    def has_down(self):
+        return self.row_index < (self.pcb.nr_of_rows -1)
+    
+    @property
+    def down(self):
+        return self.pcb.tiles[self.row_index+1][self.col_index]
+
+    @property
+    def down_type(self):
+        if self.has_down:
+            return self.down.tile_type
+        else:
+            return TILE_TYPES['#']
+
+    @property
+    def has_left(self):
+        return self.col_index > 0
+
+    @property
+    def left(self):
+        return self.pcb.tiles[self.row_index][self.col_index -1]
+
+    @property
+    def left_type(self):
+        if self.has_left:
+            return self.left.tile_type
+        else:
+            return TILE_TYPES['#']
+
+    @property
+    def has_right(self):
+        return self.col_index < (self.pcb.nr_of_cols -1)
+
+    @property
+    def right(self):
+        return self.pcb.tiles[self.row_index][self.col_index +1]
+
+    @property
+    def right_type(self):
+        if self.has_right:
+            return self.right.tile_type
+        else:
+            return TILE_TYPES['#']
+
+    def set_tile_type(self, new_type:TileType):
+        self.tile_type = new_type
 
 TIME_TABLE = {
     "|":2,
@@ -26,17 +131,18 @@ class PCB:
 
     def __init__(self,input_file:str):
         self.input_file = input_file
-        self.tiles:list[list[str]] =[]
+        self.tiles:list[list[Tile]] =[]
         self._load()
         self.nr_of_rows = len(self.tiles)
         self.nr_of_cols = len(self.tiles[0])
 
     def _load(self):
         with open(self.input_file,"r") as input:
-            for line in input:
+            for row_index,line in enumerate(input):
                 line = line.strip()
-                row = list(line)
-                self.tiles.append(row)
+                self.tiles.append([])
+                for col_index,tile_name in enumerate(line):
+                    self.tiles[row_index].append(Tile(self,tile_name,row_index,col_index))
 
     def repair_damaged(self):
         while self.repair_cycle_once():
@@ -46,75 +152,51 @@ class PCB:
         progress = False
         for row_index,row in enumerate(self.tiles):
             for col_index,tile in enumerate(row):
-                if tile == ".":
-                    new_value = self.repair_cell(tile,row_index,col_index)
-                    if new_value != '' and new_value != self.tiles[row_index][col_index]:
-                        self.tiles[row_index][col_index] = new_value
+                if tile.tile_type.name == ".":
+                    new_type = self.repair_cell(tile)
+                    if new_type != tile.tile_type:
+                        tile.set_tile_type(new_type)
                         progress = True
         return progress
 
-    def repair_cell(self,tile:str,row_index:int,col_index:int):
-        up_tile     = "#"
-        down_tile   = "#"
-        left_tile   = "#"
-        right_tile  = "#"
-        if row_index > 0:
-            up_tile    = self.tiles[row_index-1][col_index]
-        if row_index < self.nr_of_rows - 1:
-            down_tile  = self.tiles[row_index+1][col_index]
-        if col_index > 0:
-            left_tile  = self.tiles[row_index][col_index-1]
-        if col_index < self.nr_of_cols - 1:
-            right_tile = self.tiles[row_index][col_index+1]
-
-        # check known combinations
-        LEFT_BLOCKED    = ("#","|","7","J")
-        RIGHT_BLOCKED   = ('#',"|","L","F")
-        UP_BLOCKED      = ("#","-","L","J")
-        DOWN_BLOCKED    = ('#',"-","F","7")
-
-        LEFT_CONNECT    = ("F","-","L")
-        RIGHT_CONNECT   = ("7","-","J")
-        UP_CONNECT      = ("F","|","7")
-        DOWN_CONNECT    = ("L","|","J")
-
+    def repair_cell(self,tile:Tile):
         # must be corner
-        if left_tile in LEFT_BLOCKED and up_tile in UP_BLOCKED:
-            return "F"
-        if right_tile in RIGHT_BLOCKED and up_tile in UP_BLOCKED:
-            return "7"
-        if left_tile in LEFT_BLOCKED and down_tile  in DOWN_BLOCKED:
-            return "L"
-        if right_tile  in RIGHT_BLOCKED and down_tile in DOWN_BLOCKED:
-            return "J"
+        if tile.left_type.name in LEFT_BLOCKED and tile.up_type.name in UP_BLOCKED:
+            return TILE_TYPES["F"]
+        if tile.right_type.name in RIGHT_BLOCKED and tile.up_type.name in UP_BLOCKED:
+            return TILE_TYPES["7"]
+        if tile.left_type.name in LEFT_BLOCKED and tile.down_type.name  in DOWN_BLOCKED:
+            return TILE_TYPES["L"]
+        if tile.right_type.name  in RIGHT_BLOCKED and tile.down_type.name in DOWN_BLOCKED:
+            return TILE_TYPES["J"]
 
-        if left_tile in LEFT_CONNECT and down_tile in DOWN_CONNECT:
-            return "7"
-        if left_tile in LEFT_CONNECT and up_tile in UP_CONNECT:
-            return "J"
-        if right_tile in RIGHT_CONNECT and down_tile in DOWN_CONNECT:
-            return "F"
-        if right_tile in RIGHT_CONNECT and up_tile in UP_CONNECT:
-            return "L"
+        if tile.left_type.name in LEFT_CONNECT and tile.down_type.name in DOWN_CONNECT:
+            return TILE_TYPES["7"]
+        if tile.left_type.name in LEFT_CONNECT and tile.up_type.name in UP_CONNECT:
+            return TILE_TYPES["J"]
+        if tile.right_type.name in RIGHT_CONNECT and tile.down_type.name in DOWN_CONNECT:
+            return TILE_TYPES["F"]
+        if tile.right_type.name in RIGHT_CONNECT and tile.up_type.name in UP_CONNECT:
+            return TILE_TYPES["L"]
 
         # must be straight
-        if left_tile in LEFT_CONNECT and right_tile in RIGHT_CONNECT:
-            return "-"
-        if up_tile in UP_CONNECT and down_tile in DOWN_CONNECT:
-            return "|"
-        if left_tile in LEFT_BLOCKED and right_tile in RIGHT_BLOCKED: # 
-            return "|"
-        if up_tile in UP_BLOCKED and down_tile in DOWN_BLOCKED: # and (left_tile in LEFT_CONNECT or right_tile in RIGHT_CONNECT):
-            return "-"
+        if tile.left_type.name in LEFT_CONNECT and tile.right_type.name in RIGHT_CONNECT:
+            return TILE_TYPES["-"]
+        if tile.up_type.name in UP_CONNECT and tile.down_type.name in DOWN_CONNECT:
+            return TILE_TYPES["|"]
+        if tile.left_type.name in LEFT_BLOCKED and tile.right_type.name in RIGHT_BLOCKED:
+            return TILE_TYPES["|"]
+        if tile.up_type.name in UP_BLOCKED and tile.down_type.name in DOWN_BLOCKED: 
+            return TILE_TYPES["-"]
 
-        return ""
+        return tile.tile_type
 
     def calculate_print_time_in_microsec(self):
         time = 0
         for row_index,row in enumerate(self.tiles):
             for col_index,tile in enumerate(row):
-                if tile != '.' and tile != '#':
-                    time += TIME_TABLE[tile] * get_position_factor(row_index,col_index)
+                if tile.tile_type.name != '.' and tile.tile_type.name != '#':
+                    time += TIME_TABLE[tile.tile_type.name] * get_position_factor(row_index,col_index)
         return time
 
 

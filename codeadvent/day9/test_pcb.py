@@ -7,8 +7,8 @@ class TestPcb(unittest.TestCase):
         example_pcb = pcb.PCB("example_input.txt")
         example_pcb.repair_damaged()
 
-        self.assertEqual(example_pcb.tiles[0][0],"F")
-        self.assertEqual(example_pcb.tiles[0][1],"-")
+        self.assertEqual(example_pcb.tiles[0][0].tile_type.name,"F")
+        self.assertEqual(example_pcb.tiles[0][1].tile_type.name,"-")
 
         expected = [
             "F-7#F7",
@@ -20,7 +20,9 @@ class TestPcb(unittest.TestCase):
         ]
 
         for row_index,row in enumerate(example_pcb.tiles):
-            line = "".join(row)
+            line = ''
+            for tile in row:
+                line += tile.tile_type.name
             self.assertEqual(line,expected[row_index])
 
         self.assertEqual(example_pcb.calculate_print_time_in_microsec(),290521)
@@ -47,11 +49,15 @@ class TestPcb(unittest.TestCase):
         ]
 
         for row_index,row in enumerate(large_pcb.tiles):
-            line = "".join(row)
+            line = ''
+            for tile in row:
+                line += tile.tile_type.name
             print(f"{row_index:2d} : {line}")
 
         for row_index,row in enumerate(large_pcb.tiles):
-            line = "".join(row)
+            line = ''
+            for tile in row:
+                line += tile.tile_type.name
             self.assertEqual(line,expected[row_index])
 
         self.assertEqual(large_pcb.calculate_print_time_in_microsec(),1853455)
