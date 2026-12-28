@@ -28,6 +28,8 @@ class TestPcb(unittest.TestCase):
         self.assertEqual(example_pcb.calculate_print_time_in_microsec(),290521)
         example_pcb.update_connected()
         self.assertEqual(example_pcb.check_if_single_loop(),pcb.LoopType.NO_LOOP)
+        self.assertIsNotNone(example_pcb.tiles[0][0].get_next_damaged())
+        self.assertIsNotNone(example_pcb.tiles[0][1].get_next_damaged())
 
     def test_tiny(self):
         tiny_pcb = pcb.PCB("example_tiny.txt")
@@ -40,6 +42,9 @@ class TestPcb(unittest.TestCase):
         self.assertEqual(tiny_pcb.tiles[0][1].connected[pcb.Direction.RIGHT].tile_type.name,"7")
 
         self.assertEqual(tiny_pcb.check_if_single_loop(),pcb.LoopType.SINGLE_LOOP_ALL)
+
+        self.assertIsNone(tiny_pcb.tiles[0][0].get_next_damaged())
+        
 
     def test_large(self):
         large_pcb = pcb.PCB("example_large.txt")

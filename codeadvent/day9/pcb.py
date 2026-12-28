@@ -172,7 +172,7 @@ class Tile:
                 self.connected[direction] = connected_tile
                 connected_tile.connected[oposite_direction] = self
 
-    def visit_connected(self):
+    def is_loop(self):
         self.visited = True
         start       = self
         is_loop     = False
@@ -194,6 +194,34 @@ class Tile:
                 else:
                     next = None
         return is_loop
+
+    def get_next_damaged(self):
+        start       = self
+        current     = self
+        next        = None
+        if len(self.connected) > 0:
+            next = list(self.connected.values())[0]
+        
+        while next is not None:
+            other_connected = set(next.connected.values())
+            other_connected.remove(current)
+            current = next
+            if len(other_connected) == 1:
+                next = other_connected.pop()
+                if next == start:
+                    # this is a loop
+                    return None
+            elif len(other_connected) > 1:
+                raise(ValueError(f"Did not expect more than one connection after removal of current"))
+            else:
+                next = None
+
+        # now current has atleast one connection that points to a damaged tile
+        for direction in current.tile_type.available_directions:
+            connected_tile = current.get_tile_in_direction(direction)
+            if connected_tile.tile_type.damaged:
+                return connected_tile
+        raise(ValueError(f"Expected to find atleast one damaged tile"))
 
 TIME_TABLE = {
     "|":2,
@@ -297,21 +325,29 @@ class PCB:
                 tile.visited = False
 
     def check_if_single_loop(self):
+        self.reset_visited()
         start_tile = self.get_next()
         if start_tile is None:
             raise(ValueError("Expected to find at least one connectable type"))
-        loop_found = start_tile.visit_connected()
+        loop_found = start_tile.is_loop()
         next_tile = self.get_next()
         if next_tile is None and loop_found:
             return LoopType.SINGLE_LOOP_ALL
         
         while next_tile is not None:
-            loop_found = next_tile.visit_connected()
+            loop_found = next_tile.is_loop()
             if loop_found:
                 return LoopType.AT_LEAST_ONE_LOOP_NOT_ALL
             next_tile = self.get_next()
         
         return LoopType.NO_LOOP
+
+    def complete_loop(self):
+        start_tile = self.get_next()
+        if start_tile is None:
+            raise(ValueError("Expected to find at least one connectable type"))
+        next = start_tile.get_next_damaged()
+        # TODO
 
 class LoopType(Enum):
     NO_LOOP                     = 1
