@@ -12,6 +12,30 @@ class Direction(ExtendedEnum):
     LEFT    = 'LEFT'
     RIGHT   = 'RIGHT'
 
+    @classmethod
+    def reverse_(cls,direction):
+        if direction == Direction.LEFT:
+            return Direction.RIGHT
+        if direction == Direction.RIGHT:
+            return Direction.LEFT
+        if direction == Direction.UP:
+            return Direction.DOWN
+        if direction == Direction.DOWN:
+            return Direction.UP
+        return direction
+
+    def oposite(self):
+        if self == Direction.LEFT:
+            return Direction.RIGHT
+        if self == Direction.RIGHT:
+            return Direction.LEFT
+        if self == Direction.UP:
+            return Direction.DOWN
+        if self == Direction.DOWN:
+            return Direction.UP
+        return self
+
+
 class TileType():
 
     def __init__(self,name:str,available_directions:set[Direction],damaged:bool = False):
@@ -20,6 +44,13 @@ class TileType():
         self.available_directions = available_directions
         self.blocked_directions = set(Direction.list()) - self.available_directions
 
+    def can_connect_direction(self,direction:Direction):
+        return direction in self.available_directions
+
+    def can_connect(self):
+        return len(self.available_directions) > 0
+
+    
 TILE_TYPES = {
     "#":TileType('#',set()),
     ".":TileType('.',set(),True),
@@ -112,8 +143,57 @@ class Tile:
         else:
             return TILE_TYPES['#']
 
+    def get_tile_in_direction(self,direction:Direction):
+        if direction == Direction.UP:
+            if not self.has_up:
+                raise(ValueError(f"Unexpected direction requested {direction}"))
+            return self.up
+        if direction == Direction.DOWN:
+            if not self.has_down:
+                raise(ValueError(f"Unexpected direction requested {direction}"))
+            return self.down
+        if direction == Direction.LEFT:
+            if not self.has_left:
+                raise(ValueError(f"Unexpected direction requested {direction}"))
+            return self.left
+        if direction == Direction.RIGHT:
+            if not self.has_right:
+                raise(ValueError(f"Unexpected direction requested {direction}"))
+            return self.right
+
     def set_tile_type(self, new_type:TileType):
         self.tile_type = new_type
+
+    def update_connected(self):
+        for direction in self.tile_type.available_directions:
+            connected_tile = self.get_tile_in_direction(direction)
+            oposite_direction = direction.oposite()
+            if connected_tile.tile_type.can_connect_direction(oposite_direction):
+                self.connected[direction] = connected_tile
+                connected_tile.connected[oposite_direction] = self
+
+    def visit_connected(self):
+        self.visited = True
+        start       = self
+        is_loop     = False
+        for child in self.connected.values():
+            current     = self
+            next        = child
+            while next is not None:
+                next.visited = True
+                other_connected = set(next.connected.values())
+                other_connected.remove(current)
+                current = next
+                if len(other_connected) == 1:
+                    next = other_connected.pop()
+                    if next == start:
+                        is_loop = True
+                        return is_loop
+                elif len(other_connected) > 1:
+                    raise(ValueError(f"Did not expect more than one connection after removal of current"))
+                else:
+                    next = None
+        return is_loop
 
 TIME_TABLE = {
     "|":2,
@@ -191,6 +271,11 @@ class PCB:
 
         return tile.tile_type
 
+    def update_connected(self):
+        for row in self.tiles:
+            for tile in row:
+                tile.update_connected()
+
     def calculate_print_time_in_microsec(self):
         time = 0
         for row_index,row in enumerate(self.tiles):
@@ -199,6 +284,39 @@ class PCB:
                     time += TIME_TABLE[tile.tile_type.name] * get_position_factor(row_index,col_index)
         return time
 
+    def get_next(self):
+        for row in self.tiles:
+            for tile in row:
+                if not tile.visited and tile.tile_type.can_connect():
+                    return tile
+        return None
+
+    def reset_visited(self):
+        for row in self.tiles:
+            for tile in row:
+                tile.visited = False
+
+    def check_if_single_loop(self):
+        start_tile = self.get_next()
+        if start_tile is None:
+            raise(ValueError("Expected to find at least one connectable type"))
+        loop_found = start_tile.visit_connected()
+        next_tile = self.get_next()
+        if next_tile is None and loop_found:
+            return LoopType.SINGLE_LOOP_ALL
+        
+        while next_tile is not None:
+            loop_found = next_tile.visit_connected()
+            if loop_found:
+                return LoopType.AT_LEAST_ONE_LOOP_NOT_ALL
+            next_tile = self.get_next()
+        
+        return LoopType.NO_LOOP
+
+class LoopType(Enum):
+    NO_LOOP                     = 1
+    SINGLE_LOOP_ALL             = 2
+    AT_LEAST_ONE_LOOP_NOT_ALL   = 3
 
 def solve_part_1():
     large_pcb = PCB("input.txt")
@@ -207,5 +325,19 @@ def solve_part_1():
     time = large_pcb.calculate_print_time_in_microsec()
     print(f"Time needed is {time} microseconds")
 
+def solve_part_2():
+    large_pcb = PCB("input.txt")
+    large_pcb.repair_damaged()
+
+    time = large_pcb.calculate_print_time_in_microsec()
+    print(f"Time needed part 1 is {time} microseconds")
+
+    large_pcb.update_connected()
+    loop_type = large_pcb.check_if_single_loop() 
+    print(f"Loop type is {loop_type}")
+    if loop_type != LoopType.NO_LOOP:
+        print(f"Error Loop type is {loop_type} expected no loop")
+
 if __name__ == "__main__":
-    solve_part_1()
+    #solve_part_1()
+    solve_part_2()
