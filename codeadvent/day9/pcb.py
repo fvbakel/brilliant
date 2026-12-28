@@ -13,16 +13,8 @@ class Direction(ExtendedEnum):
     RIGHT   = 'RIGHT'
 
     @classmethod
-    def reverse_(cls,direction):
-        if direction == Direction.LEFT:
-            return Direction.RIGHT
-        if direction == Direction.RIGHT:
-            return Direction.LEFT
-        if direction == Direction.UP:
-            return Direction.DOWN
-        if direction == Direction.DOWN:
-            return Direction.UP
-        return direction
+    def all(cls):
+        return (Direction.UP,Direction.DOWN,Direction.LEFT,Direction.RIGHT)
 
     def oposite(self):
         if self == Direction.LEFT:
@@ -42,7 +34,7 @@ class TileType():
         self.name = name
         self.damaged = damaged
         self.available_directions = available_directions
-        self.blocked_directions = set(Direction.list()) - self.available_directions
+        self.blocked_directions = set(Direction.all()) - self.available_directions
 
     def can_connect_direction(self,direction:Direction):
         return direction in self.available_directions
@@ -53,7 +45,7 @@ class TileType():
     
 TILE_TYPES = {
     "#":TileType('#',set()),
-    ".":TileType('.',set(),True),
+    ".":TileType('.',set(Direction.all()),True),
     "|":TileType('|',{Direction.UP,Direction.DOWN}),
     "-":TileType('-',{Direction.LEFT,Direction.RIGHT}),
     "F":TileType('F',{Direction.DOWN,Direction.RIGHT}),
@@ -62,15 +54,26 @@ TILE_TYPES = {
     "J":TileType('J',{Direction.UP,Direction.LEFT}),
 }
 
-LEFT_BLOCKED    = ("#","|","7","J")
-RIGHT_BLOCKED   = ('#',"|","L","F")
-UP_BLOCKED      = ("#","-","L","J")
-DOWN_BLOCKED    = ('#',"-","F","7")
+ALL_CONNECT_TYPES = set((
+    TILE_TYPES["|"],
+    TILE_TYPES["-"],
+    TILE_TYPES["F"],
+    TILE_TYPES["7"],
+    TILE_TYPES["L"],
+    TILE_TYPES["J"]
 
-LEFT_CONNECT    = ("F","-","L")
-RIGHT_CONNECT   = ("7","-","J")
-UP_CONNECT      = ("F","|","7")
-DOWN_CONNECT    = ("L","|","J")
+))
+
+
+LEFT_BLOCKED_TYPE    = set((TILE_TYPES["#"],TILE_TYPES["|"],TILE_TYPES["7"],TILE_TYPES["J"]))
+RIGHT_BLOCKED_TYPE   = set((TILE_TYPES["#"],TILE_TYPES["|"],TILE_TYPES["L"],TILE_TYPES["F"]))
+UP_BLOCKED_TYPE      = set((TILE_TYPES["#"],TILE_TYPES["-"],TILE_TYPES["L"],TILE_TYPES["J"]))
+DOWN_BLOCKED_TYPE    = set((TILE_TYPES['#'],TILE_TYPES["-"],TILE_TYPES["F"],TILE_TYPES["7"]))
+
+LEFT_CONNECT_TYPE    = set((TILE_TYPES["F"],TILE_TYPES["-"],TILE_TYPES["L"]))
+RIGHT_CONNECT_TYPE   = set((TILE_TYPES["7"],TILE_TYPES["-"],TILE_TYPES["J"]))
+UP_CONNECT_TYPE      = set((TILE_TYPES["F"],TILE_TYPES["|"],TILE_TYPES["7"]))
+DOWN_CONNECT_TYPE    = set((TILE_TYPES["L"],TILE_TYPES["|"],TILE_TYPES["J"]))
 
 class Tile:
 
@@ -82,6 +85,12 @@ class Tile:
         self.col_index = col_index
         self.connected:dict[Direction,Tile] = dict()
         self.visited = False
+
+        #damaged only
+        # TODO, move to compisite sub class
+        self.possible_types:set[TileType] =set()
+        self.available_directions:set[Direction]
+        self.must_have_directions:set[Direction]
 
     @property
     def has_up(self):
@@ -161,10 +170,22 @@ class Tile:
                 raise(ValueError(f"Unexpected direction requested {direction}"))
             return self.right
 
+    def get_tile_type_in_direction(self,direction:Direction):
+            if direction == Direction.UP:
+                return self.up_type
+            if direction == Direction.DOWN:
+                return self.down_type
+            if direction == Direction.LEFT:
+                return self.left_type
+            if direction == Direction.RIGHT:
+                return self.right_type
+
     def set_tile_type(self, new_type:TileType):
         self.tile_type = new_type
 
     def update_connected(self):
+        if self.tile_type.damaged:
+            return
         for direction in self.tile_type.available_directions:
             connected_tile = self.get_tile_in_direction(direction)
             oposite_direction = direction.oposite()
@@ -223,6 +244,44 @@ class Tile:
                 return connected_tile
         raise(ValueError(f"Expected to find atleast one damaged tile"))
 
+    def initial_fill_possible_types(self):
+        if not self.tile_type.damaged:
+            self.possible_types.add(self.tile_type)
+            return
+        self.available_directions = set(Direction.all())
+        self.must_have_directions = set()
+        self.update_available_directions()
+        self.update_possible_types()
+
+    def update_available_directions(self):
+        if not self.tile_type.damaged:
+            return
+        for direction in self.tile_type.available_directions:
+            if direction in self.available_directions:
+                child_type = self.get_tile_type_in_direction(direction)
+                if direction.oposite() not in child_type.available_directions:
+                    self.available_directions.remove(direction)
+                elif not child_type.damaged:
+                    self.must_have_directions.add(direction)
+
+    def update_possible_types(self):
+        for tile_type in ALL_CONNECT_TYPES:
+            if          self.available_directions.issuperset(tile_type.available_directions) \
+                and     self.must_have_directions.issubset(tile_type.available_directions):
+                    self.possible_types.add(tile_type)
+            elif tile_type in self.possible_types:
+                self.possible_types.remove(tile_type)
+
+    def repair(self):
+        if not self.tile_type.damaged:
+            return
+        self.update_available_directions()
+        self.update_possible_types()
+        if len(self.possible_types) == 1:
+            self.set_tile_type(list(self.possible_types)[0])
+            return True
+
+
 TIME_TABLE = {
     "|":2,
     "-":3,
@@ -252,6 +311,21 @@ class PCB:
                 for col_index,tile_name in enumerate(line):
                     self.tiles[row_index].append(Tile(self,tile_name,row_index,col_index))
 
+    def repair_damaged_2(self):
+        self.initial_fill_possible_types()
+        while self.repair_cycle_once_2():
+            pass
+
+    def repair_cycle_once_2(self):
+        progress = False
+        for row_index,row in enumerate(self.tiles):
+            for col_index,tile in enumerate(row):
+                if tile.tile_type.damaged:
+                    if tile.repair():
+                        progress = True
+        return progress
+
+
     def repair_damaged(self):
         while self.repair_cycle_once():
             pass
@@ -269,32 +343,32 @@ class PCB:
 
     def repair_cell(self,tile:Tile):
         # must be corner
-        if tile.left_type.name in LEFT_BLOCKED and tile.up_type.name in UP_BLOCKED:
+        if tile.left_type in LEFT_BLOCKED_TYPE and tile.up_type in UP_BLOCKED_TYPE:
             return TILE_TYPES["F"]
-        if tile.right_type.name in RIGHT_BLOCKED and tile.up_type.name in UP_BLOCKED:
+        if tile.right_type in RIGHT_BLOCKED_TYPE and tile.up_type in UP_BLOCKED_TYPE:
             return TILE_TYPES["7"]
-        if tile.left_type.name in LEFT_BLOCKED and tile.down_type.name  in DOWN_BLOCKED:
+        if tile.left_type in LEFT_BLOCKED_TYPE and tile.down_type  in DOWN_BLOCKED_TYPE:
             return TILE_TYPES["L"]
-        if tile.right_type.name  in RIGHT_BLOCKED and tile.down_type.name in DOWN_BLOCKED:
+        if tile.right_type  in RIGHT_BLOCKED_TYPE and tile.down_type in DOWN_BLOCKED_TYPE:
             return TILE_TYPES["J"]
 
-        if tile.left_type.name in LEFT_CONNECT and tile.down_type.name in DOWN_CONNECT:
+        if tile.left_type in LEFT_CONNECT_TYPE and tile.down_type in DOWN_CONNECT_TYPE:
             return TILE_TYPES["7"]
-        if tile.left_type.name in LEFT_CONNECT and tile.up_type.name in UP_CONNECT:
+        if tile.left_type in LEFT_CONNECT_TYPE and tile.up_type in UP_CONNECT_TYPE:
             return TILE_TYPES["J"]
-        if tile.right_type.name in RIGHT_CONNECT and tile.down_type.name in DOWN_CONNECT:
+        if tile.right_type in RIGHT_CONNECT_TYPE and tile.down_type in DOWN_CONNECT_TYPE:
             return TILE_TYPES["F"]
-        if tile.right_type.name in RIGHT_CONNECT and tile.up_type.name in UP_CONNECT:
+        if tile.right_type in RIGHT_CONNECT_TYPE and tile.up_type in UP_CONNECT_TYPE:
             return TILE_TYPES["L"]
 
         # must be straight
-        if tile.left_type.name in LEFT_CONNECT and tile.right_type.name in RIGHT_CONNECT:
+        if tile.left_type in LEFT_CONNECT_TYPE and tile.right_type in RIGHT_CONNECT_TYPE:
             return TILE_TYPES["-"]
-        if tile.up_type.name in UP_CONNECT and tile.down_type.name in DOWN_CONNECT:
+        if tile.up_type in UP_CONNECT_TYPE and tile.down_type in DOWN_CONNECT_TYPE:
             return TILE_TYPES["|"]
-        if tile.left_type.name in LEFT_BLOCKED and tile.right_type.name in RIGHT_BLOCKED:
+        if tile.left_type in LEFT_BLOCKED_TYPE and tile.right_type in RIGHT_BLOCKED_TYPE:
             return TILE_TYPES["|"]
-        if tile.up_type.name in UP_BLOCKED and tile.down_type.name in DOWN_BLOCKED: 
+        if tile.up_type in UP_BLOCKED_TYPE and tile.down_type in DOWN_BLOCKED_TYPE: 
             return TILE_TYPES["-"]
 
         return tile.tile_type
@@ -341,6 +415,11 @@ class PCB:
             next_tile = self.get_next()
         
         return LoopType.NO_LOOP
+
+    def initial_fill_possible_types(self):
+        for row in self.tiles:
+            for tile in row:
+                tile.initial_fill_possible_types()
 
     def complete_loop(self):
         start_tile = self.get_next()
