@@ -37,10 +37,10 @@ class TileType():
         self.blocked_directions = set(Direction.all()) - self.available_directions
 
     def can_connect_direction(self,direction:Direction):
-        return direction in self.available_directions
+        return (not self.damaged and direction in self.available_directions)
 
     def can_connect(self):
-        return len(self.available_directions) > 0
+        return (not self.damaged and len(self.available_directions) > 0)
 
     
 TILE_TYPES = {
@@ -85,6 +85,7 @@ class Tile:
         self.col_index = col_index
         self.connected:dict[Direction,Tile] = dict()
         self.visited = False
+        self.frozen  = False
 
         #damaged only
         # TODO, move to compisite sub class
@@ -185,6 +186,10 @@ class Tile:
 
     def update_connected(self):
         if self.tile_type.damaged:
+            for direction,child in self.connected.items():
+                if direction.oposite() in child.connected:
+                    child.connected.pop(direction.oposite())
+            self.connected.clear()
             return
         for direction in self.tile_type.available_directions:
             connected_tile = self.get_tile_in_direction(direction)
@@ -220,8 +225,16 @@ class Tile:
         start       = self
         current     = self
         next        = None
-        if len(self.connected) > 0:
+
+        if self.tile_type.damaged or len(self.connected) == 0:
+            raise(ValueError(f"Can not get a next damaged tile for a damaged tile"))
+        if len(self.connected) == 1:
+            # current has atleast one damaged cell connected
+            pass
+        elif len(self.connected) == 2:
             next = list(self.connected.values())[0]
+        else:
+            raise(ValueError(f"More than 2 connected cells should never be possible"))
         
         while next is not None:
             other_connected = set(next.connected.values())
@@ -253,6 +266,29 @@ class Tile:
         self.update_available_directions()
         self.update_possible_types()
 
+    def initial_fill_possible_types_debug(self):
+            print("in initial_fill_possible_types_debug")
+            if not self.tile_type.damaged:
+                self.possible_types.add(self.tile_type)
+                return
+            self.available_directions = set(Direction.all())
+            self.must_have_directions = set()
+            self.update_available_directions_debug()
+            self.update_possible_types_debug()
+
+    def update_available_directions_debug(self):
+        if not self.tile_type.damaged:
+            return
+        for direction in self.tile_type.available_directions:
+            if direction in self.available_directions:
+                child_type = self.get_tile_type_in_direction(direction)
+                if direction.oposite() not in child_type.available_directions:
+                    print(f'removing direction {direction} from available, child_type = {child_type.name}')
+                    self.available_directions.remove(direction)
+                elif not child_type.damaged:
+                    print(f'Adding direction {direction} to must_have_directions, child_type = {child_type.name}')
+                    self.must_have_directions.add(direction)
+
     def update_available_directions(self):
         if not self.tile_type.damaged:
             return
@@ -271,6 +307,18 @@ class Tile:
                     self.possible_types.add(tile_type)
             elif tile_type in self.possible_types:
                 self.possible_types.remove(tile_type)
+
+    def update_possible_types_debug(self):
+        for tile_type in ALL_CONNECT_TYPES:
+            print(f'checking {tile_type.name}')
+            if          self.available_directions.issuperset(tile_type.available_directions) \
+                and     self.must_have_directions.issubset(tile_type.available_directions):
+                    print(f'Adding  {tile_type.name}')
+                    self.possible_types.add(tile_type)
+            elif tile_type in self.possible_types:
+                print(f'removing  {tile_type.name}')
+                self.possible_types.remove(tile_type)
+
 
     def repair(self):
         if not self.tile_type.damaged:
@@ -407,6 +455,8 @@ class PCB:
         next_tile = self.get_next()
         if next_tile is None and loop_found:
             return LoopType.SINGLE_LOOP_ALL
+        if next_tile is not None and loop_found:
+            return LoopType.AT_LEAST_ONE_LOOP_NOT_ALL
         
         while next_tile is not None:
             loop_found = next_tile.is_loop()
@@ -421,17 +471,83 @@ class PCB:
             for tile in row:
                 tile.initial_fill_possible_types()
 
-    def complete_loop(self):
+    def set_non_damaged_to_frozen(self):
+        for row in self.tiles:
+            for tile in row:
+                if not tile.frozen and not tile.tile_type.damaged:
+                    tile.frozen = True
+
+    def solve(self):
+        self.repair_damaged_2()
+        self.set_non_damaged_to_frozen()
+        self.update_connected()
+
         start_tile = self.get_next()
         if start_tile is None:
             raise(ValueError("Expected to find at least one connectable type"))
         next = start_tile.get_next_damaged()
-        # TODO
+        if next is None:
+            return True
+        return self.solve_next(next)
+
+    def solve_next(self,next:Tile):
+        print(f"Try to solve col {next.col_index} row {next.row_index}")
+        dump_pcb(self)
+        next.initial_fill_possible_types()
+        if next.repair():
+            print(f"   applied simple repair col {next.col_index} row {next.row_index}")
+            next.update_connected()
+        #if len(next.possible_types) == 0:
+        #    print(f"Error: for col {next.col_index} row {next.row_index}")
+        #    print(f"   {next.must_have_directions}")
+        #    print(f"   {next.available_directions}")
+
+        #    next.initial_fill_possible_types_debug()
+            
+            #raise(ValueError(f"No possilbe types for col {next.col_index} row {next.row_index}"))
+        for tyle_type in next.possible_types:
+            print(f"   try fill {tyle_type.name} for col {next.col_index} row {next.row_index}")
+            next.set_tile_type(tyle_type)
+            next.update_connected()
+            #
+            # TODO improve and check loop on next cell first
+            loop_type = self.check_if_single_loop()
+            if  loop_type == LoopType.SINGLE_LOOP_ALL:
+                # solved, return what?
+                return True
+            elif loop_type == LoopType.AT_LEAST_ONE_LOOP_NOT_ALL:
+                print(f"    {tyle_type.name} caused incomplete loop for col {next.col_index} row {next.row_index}")
+                # this tile type is causing the loop
+                next.set_tile_type(TILE_TYPES['.'])
+                next.update_connected()
+                next.initial_fill_possible_types()
+            else:
+                # solution is still possible
+                new_next = next.get_next_damaged()
+                if new_next is None:
+                    # should not happen, but is solved
+                    return True
+                if self.solve_next(new_next):
+                    return True
+                else:
+                    next.set_tile_type(TILE_TYPES['.'])
+                    next.update_connected()
+                    next.initial_fill_possible_types()
+
+        return False
 
 class LoopType(Enum):
     NO_LOOP                     = 1
     SINGLE_LOOP_ALL             = 2
     AT_LEAST_ONE_LOOP_NOT_ALL   = 3
+
+def dump_pcb(input_pcb:PCB):
+    print("  :  0123456789")
+    for row_index,row in enumerate(input_pcb.tiles):
+        line = ''
+        for tile in row:
+            line += tile.tile_type.name
+        print(f"{row_index:2d} : {line}")
 
 def solve_part_1():
     large_pcb = PCB("input.txt")
@@ -441,6 +557,17 @@ def solve_part_1():
     print(f"Time needed is {time} microseconds")
 
 def solve_part_2():
+    large_pcb = PCB("input.txt")
+    result = large_pcb.solve()
+    if result:
+        print('Solved')
+    else:
+        print('Not solved')
+
+    time = large_pcb.calculate_print_time_in_microsec()
+    print(f"Time needed part 2 is {time} microseconds")
+
+def solve_part_2_old():
     large_pcb = PCB("input.txt")
     large_pcb.repair_damaged()
 
@@ -453,6 +580,18 @@ def solve_part_2():
     if loop_type != LoopType.NO_LOOP:
         print(f"Error Loop type is {loop_type} expected no loop")
 
+def solve_manual_input():
+    test_pcb = PCB("example_manual_1.txt")
+    test_pcb.repair_damaged_2()
+    
+    print("repair_damaged_2 example_manual_1")
+    dump_pcb(test_pcb)
+    print(test_pcb.solve())
+    print("After solve example_manual_1")
+    dump_pcb(test_pcb)
+
 if __name__ == "__main__":
     #solve_part_1()
+    #solve_part_2()
+    #solve_manual_input()
     solve_part_2()

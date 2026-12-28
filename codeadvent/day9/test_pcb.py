@@ -74,6 +74,50 @@ class TestPcb(unittest.TestCase):
         self.assertIsNone(tiny_pcb.tiles[0][0].get_next_damaged())
         tiny_pcb.initial_fill_possible_types()
 
+
+
+
+    def test_solve(self):
+            tiny_pcb = pcb.PCB("example_tiny.txt")
+            self.assertTrue(tiny_pcb.solve())
+
+        #    example_pcb = pcb.PCB("example_input.txt")
+            #self.assertTrue(example_pcb.solve())
+
+           # example_pcb.solve()
+           # print("Solution example_input")
+           # dump_pcb(example_pcb)
+
+
+            test_pcb = pcb.PCB("example_manual_1.txt")
+            test_pcb.repair_damaged_2()
+            
+            print("repair_damaged_2 example_manual_1")
+            pcb.dump_pcb(test_pcb)
+            test_pcb.solve()
+            print("After solve example_manual_1")
+            pcb.dump_pcb(test_pcb)
+     #       self.assertTrue(test_pcb.solve())
+     #       print("Solution example_manual_1")
+
+     #       print("Manual 2")
+     #       test_pcb = pcb.PCB("example_manual_2.txt")
+     #       test_pcb.repair_damaged_2()
+
+     #       print("repair_damaged_2 example_manual_2")
+     #       dump_pcb(test_pcb)
+
+        #    self.assertTrue(test_pcb.solve())
+        #    dump_pcb(test_pcb)
+        #    print("Solution example_manual_2")
+        #    dump_pcb(example_pcb)
+
+    def test_solve_large(self):
+        # large pcb has 32 damaged remaining, at least 2^32 possible solutions = 4_294_967_296
+        large_pcb = pcb.PCB("example_large.txt")
+        self.assertTrue(large_pcb.solve())
+        pcb.dump_pcb(large_pcb)
+
     def test_large(self):
         large_pcb = pcb.PCB("example_large.txt")
         large_pcb.repair_damaged()
@@ -108,3 +152,35 @@ class TestPcb(unittest.TestCase):
         self.assertEqual(large_pcb.check_if_single_loop(),pcb.LoopType.NO_LOOP)
 
         large_pcb.initial_fill_possible_types()
+
+    def test_large_2(self):
+        large_pcb = pcb.PCB("example_large.txt")
+        large_pcb.repair_damaged_2()
+
+        expected = [
+            "F7F-.....7",
+            "|||F..|L..",
+            "..||FJL-..",
+            "...LJF-..J",
+            "L..7#L..-7",
+            "F..JF-.F7|",
+            "|F7#L..|||",
+            "|||F...JLJ",
+            "||||..---7",
+            "LJLJL----J"
+        ]
+
+        for row_index,row in enumerate(large_pcb.tiles):
+            line = ''
+            for tile in row:
+                line += tile.tile_type.name
+            print(f"{row_index:2d} : {line}")
+
+        for row_index,row in enumerate(large_pcb.tiles):
+            line = ''
+            for tile in row:
+                line += tile.tile_type.name
+            self.assertEqual(line,expected[row_index])
+
+        self.assertEqual(large_pcb.calculate_print_time_in_microsec(),1853455)
+
