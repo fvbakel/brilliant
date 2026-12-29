@@ -1,4 +1,5 @@
 from enum import Enum
+import sys
 
 class ExtendedEnum(Enum):
 
@@ -466,6 +467,20 @@ class PCB:
         
         return LoopType.NO_LOOP
 
+    def get_nr_of_chains(self):
+        self.update_connected()
+        self.reset_visited()
+        next_tile = self.get_next()
+        if next_tile is None:
+            raise(ValueError("Expected to find at least one connectable type"))
+        nr = 0
+        while next_tile is not None:
+            next_tile.is_loop()
+            next_tile = self.get_next()
+            nr +=1
+
+        return nr
+
     def initial_fill_possible_types(self):
         for row in self.tiles:
             for tile in row:
@@ -488,35 +503,33 @@ class PCB:
         next = start_tile.get_next_damaged()
         if next is None:
             return True
+        self.nr_attempts = 0
         return self.solve_next(next)
 
+    
     def solve_next(self,next:Tile):
-        print(f"Try to solve col {next.col_index} row {next.row_index}")
-        dump_pcb(self)
+        self.nr_attempts +=1
+        if (self.nr_attempts % 1000) == 0:
+            print(f"Try to solve col {next.col_index} row {next.row_index} in attempt {self.nr_attempts}")
+            sys.stdout.flush()
         next.initial_fill_possible_types()
         if next.repair():
-            print(f"   applied simple repair col {next.col_index} row {next.row_index}")
             next.update_connected()
-        #if len(next.possible_types) == 0:
-        #    print(f"Error: for col {next.col_index} row {next.row_index}")
-        #    print(f"   {next.must_have_directions}")
-        #    print(f"   {next.available_directions}")
-
-        #    next.initial_fill_possible_types_debug()
-            
-            #raise(ValueError(f"No possilbe types for col {next.col_index} row {next.row_index}"))
         for tyle_type in next.possible_types:
-            print(f"   try fill {tyle_type.name} for col {next.col_index} row {next.row_index}")
             next.set_tile_type(tyle_type)
             next.update_connected()
-            #
-            # TODO improve and check loop on next cell first
-            loop_type = self.check_if_single_loop()
+            
+            loop_type = LoopType.NO_LOOP
+            self.reset_visited()
+            if next.is_loop():
+                next_tile = self.get_next()
+                if next_tile is None:
+                    loop_type =  LoopType.SINGLE_LOOP_ALL
+                if next_tile is not None:
+                    loop_type = LoopType.AT_LEAST_ONE_LOOP_NOT_ALL
             if  loop_type == LoopType.SINGLE_LOOP_ALL:
-                # solved, return what?
                 return True
             elif loop_type == LoopType.AT_LEAST_ONE_LOOP_NOT_ALL:
-                print(f"    {tyle_type.name} caused incomplete loop for col {next.col_index} row {next.row_index}")
                 # this tile type is causing the loop
                 next.set_tile_type(TILE_TYPES['.'])
                 next.update_connected()
@@ -533,7 +546,6 @@ class PCB:
                     next.set_tile_type(TILE_TYPES['.'])
                     next.update_connected()
                     next.initial_fill_possible_types()
-
         return False
 
 class LoopType(Enum):
@@ -541,13 +553,17 @@ class LoopType(Enum):
     SINGLE_LOOP_ALL             = 2
     AT_LEAST_ONE_LOOP_NOT_ALL   = 3
 
-def dump_pcb(input_pcb:PCB):
-    print("  :  0123456789")
+def dump_pcb(input_pcb:PCB,line_nums:bool =True):
+    if line_nums:
+        print("  :  0123456789")
     for row_index,row in enumerate(input_pcb.tiles):
         line = ''
         for tile in row:
             line += tile.tile_type.name
-        print(f"{row_index:2d} : {line}")
+        if line_nums:
+            print(f"{row_index:2d} : {line}")
+        else:
+            print(f"{line}")
 
 def solve_part_1():
     large_pcb = PCB("input.txt")
@@ -564,12 +580,44 @@ def solve_part_2():
     else:
         print('Not solved')
 
+    dump_pcb(large_pcb,False)
+
     time = large_pcb.calculate_print_time_in_microsec()
+    print(f"Time needed part 2 is {time} microseconds")
+
+def solve_part_2_anna():
+    large_pcb = PCB("input.txt")
+    large_pcb.repair_damaged_2()
+
+    dump_pcb(large_pcb,False)
+
+def solve_part_2_manual():
+    #manual_pcb = PCB("input_org_maual_1.txt")
+    #manual_pcb.solve()
+    #print(manual_pcb.get_nr_of_chains()) # = 786 vs 140*140 = 19_600 cells? vs 1897 damaged cells?
+    # 786 on one side each chain can be connected to 2,3,4 8 at most
+    #dump_pcb(manual_pcb,False)
+
+    #manual_pcb = PCB("input_org_manual_2_col_20_row99.txt")
+    file = "input_org_manual_3_col_63_row43.txt"
+    manual_pcb = PCB(file)
+    result = manual_pcb.solve()
+
+    if result:
+        print('Solved')
+    else:
+        print('Not solved')
+
+    dump_pcb(manual_pcb,False)
+
+    time = manual_pcb.calculate_print_time_in_microsec()
     print(f"Time needed part 2 is {time} microseconds")
 
 def solve_part_2_old():
     large_pcb = PCB("input.txt")
     large_pcb.repair_damaged()
+
+    dump_pcb(large_pcb,False)
 
     time = large_pcb.calculate_print_time_in_microsec()
     print(f"Time needed part 1 is {time} microseconds")
@@ -594,4 +642,6 @@ if __name__ == "__main__":
     #solve_part_1()
     #solve_part_2()
     #solve_manual_input()
-    solve_part_2()
+    #solve_part_2()
+    #solve_part_2_anna()
+    solve_part_2_manual()

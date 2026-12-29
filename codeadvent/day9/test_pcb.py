@@ -58,6 +58,8 @@ class TestPcb(unittest.TestCase):
             self.assertEqual(line,expected[row_index])
 
         self.assertEqual(example_pcb.calculate_print_time_in_microsec(),290521)
+        example_pcb.update_connected()
+        self.assertEqual(example_pcb.get_nr_of_chains(),8)
 
     def test_tiny(self):
         tiny_pcb = pcb.PCB("example_tiny.txt")
@@ -73,7 +75,7 @@ class TestPcb(unittest.TestCase):
 
         self.assertIsNone(tiny_pcb.tiles[0][0].get_next_damaged())
         tiny_pcb.initial_fill_possible_types()
-
+        self.assertEqual(tiny_pcb.get_nr_of_chains(),1)
 
 
 
@@ -117,6 +119,8 @@ class TestPcb(unittest.TestCase):
         large_pcb = pcb.PCB("example_large.txt")
         self.assertTrue(large_pcb.solve())
         pcb.dump_pcb(large_pcb)
+
+        self.assertEqual(large_pcb.calculate_print_time_in_microsec(),2663193)
 
     def test_large(self):
         large_pcb = pcb.PCB("example_large.txt")

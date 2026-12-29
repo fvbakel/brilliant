@@ -1,0 +1,159 @@
+***
+***
+*** row 98, col 19, manny attemps detected
+***
+
+JL-JF7#L-
+7F7#||F-7
+||L7||L7|
+|L7|||FJL
+L7....L-7
+7L....--J
+|F7F7.7F7
+||LJ|..||
+
+possible solutions:
+
+below is causoing loop
+JL-JF7#L-
+7F7#||F-7
+||L7||L7|
+|L7|||FJL
+L7||..L-7
+7LJL----J
+|F7F7.7F7
+||LJ|..||
+
+
+look at just equvalant relevant section
+####F7###
+#F7#||F-7
+#|L7||L7|
+#L7|||FJL 
+-7....L-7 
+#L....--J
+ ####.7##
+#####..##
+
+furhter simplifies to:
+        ##F7F7#
+        ##||||#
+      ---7....## 
+        #L....--
+        ####.7##
+
+furhter simplifies to:
+        ##F7F7#
+        ##||||#
+      ---7....# 
+        #L....----
+        ####.7##
+
+Connection betweem A and B must be satisfied in this section:
+        ##F7F7#
+        ##||||#
+    A ---7....# 
+        #L....----  B
+        ####.7##
+
+furhter simplifies:
+Connection betweem A and B must be satisfied in this section:
+        ##F7F7#
+        ##||||#
+        ##....# 
+    A ----....----  B
+        ####.7##
+
+Only one solution is possibe:
+Connection betweem A and B must be satisfied in this section:
+        ##F7F7#
+        ##||||#
+        ##||||# 
+    A ----JLJL----  B
+        ####F7##
+
+Make a new input file with this: input_org_manual_2_col_20_row99.txt
+
+***
+*** col 63, row 43 area
+***
+*** 
+...|F-JL7L--
+7LJ||F--JF--
+L7#LJL7F7L-7
+7L7F....|F-J
+|FJ|....|L7F
+||#LJ#LJ|FJL
+|L--7F7#|L-7
+JF7FJ|L-JF7|
+7|LJ#L--7|LJ
+
+simplifies to:
+######|##
+######|##
+######|F7
+###F....|
+###|....|
+###LJ#LJ|
+
+further simplifies to:
+simplifies to:
+                      A
+                      |
+                ######|F---B
+                ###F--J|#
+                ###|F-7|#
+                ###LJ#LJ#
+
+Based on: input_org_manual_2_col_20_row99.txt
+Made: input_org_manual_3_col_63_row43.txt
+
+
+***
+***
+***
+*** COL 128, row 17 area:
+7LJLJF--7L7#FJL7
+L-7F7L7#L7L7|F-J
+-7||L7L-7L7LJ..7
+-J|L..F7L7|F-..J
+7#L7..JL-J|L---7
+L-7|L....7|F7F7|
+--J|F....JLJLJLJ
+--7LJF7.7F-7F--7
+
+
+7LJLJF--7L7#FJL7
+L-7F7L7#L7L7|F-J
+-7||L7L-7L7LJ..7
+-J|L..F7L7|F-..J
+7#L7..JL-J|L---7
+L-7|L....7|F7F7|
+--J|F....JLJLJLJ
+--7LJF7.7F-7F--7
+
+equvalant
+       F-7  
+       L..F
+       #..J
+        L...
+
+equvalant
+       F-7  
+       L..#
+       #..--- B
+        |...
+        A
+
+solution:
+       F-7  
+       L7|#
+       #|L--- B
+        |...
+        A
+
+solution this section:
+       F-7  
+       L7|F
+       #|LJ
+        L...
