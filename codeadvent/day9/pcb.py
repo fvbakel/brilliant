@@ -31,8 +31,11 @@ class Direction(ExtendedEnum):
 
 class TileType():
 
-    def __init__(self,name:str,available_directions:set[Direction],damaged:bool = False):
+    def __init__(self,name:str,available_directions:set[Direction],line_char:str = "",damaged:bool = False):
         self.name = name
+        self.line_char   = self.name
+        if line_char != "":
+            self.line_char = line_char
         self.damaged = damaged
         self.available_directions = available_directions
         self.blocked_directions = set(Direction.all()) - self.available_directions
@@ -43,17 +46,24 @@ class TileType():
     def can_connect(self):
         return (not self.damaged and len(self.available_directions) > 0)
 
+    def __str__(self):
+        return self.line_char
+
     
 TILE_TYPES = {
     "#":TileType('#',set()),
-    ".":TileType('.',set(Direction.all()),True),
-    "|":TileType('|',{Direction.UP,Direction.DOWN}),
-    "-":TileType('-',{Direction.LEFT,Direction.RIGHT}),
-    "F":TileType('F',{Direction.DOWN,Direction.RIGHT}),
-    "7":TileType('7',{Direction.DOWN,Direction.LEFT}),
-    "L":TileType('L',{Direction.UP,Direction.RIGHT}),
-    "J":TileType('J',{Direction.UP,Direction.LEFT}),
+    ".":TileType('.',set(Direction.all()),damaged=True),
+    "|":TileType('|',{Direction.UP,Direction.DOWN}, line_char='│'),
+    "-":TileType('-',{Direction.LEFT,Direction.RIGHT}, line_char='─'),
+    "F":TileType('F',{Direction.DOWN,Direction.RIGHT}, line_char='┌'),
+    "7":TileType('7',{Direction.DOWN,Direction.LEFT}, line_char='┐'),
+    "L":TileType('L',{Direction.UP,Direction.RIGHT}, line_char='└'),
+    "J":TileType('J',{Direction.UP,Direction.LEFT}, line_char='┘')
 }
+
+LINE_CHAR_TYPES:dict[str,TileType] = dict()
+for tile_type in TILE_TYPES.values():
+    LINE_CHAR_TYPES[tile_type.line_char] = tile_type
 
 ALL_CONNECT_TYPES = set((
     TILE_TYPES["|"],
@@ -62,7 +72,6 @@ ALL_CONNECT_TYPES = set((
     TILE_TYPES["7"],
     TILE_TYPES["L"],
     TILE_TYPES["J"]
-
 ))
 
 
@@ -81,7 +90,10 @@ class Tile:
     def __init__(self,pcb:PCB,name:str,row_index:int,col_index:int):
         self.pcb = pcb
         self.org_name = name
-        self.tile_type = TILE_TYPES[name]
+        if name in TILE_TYPES:
+            self.tile_type = TILE_TYPES[name]
+        else:
+            self.tile_type = LINE_CHAR_TYPES[name]
         self.row_index = row_index
         self.col_index = col_index
         self.connected:dict[Direction,Tile] = dict()
@@ -330,6 +342,12 @@ class Tile:
             self.set_tile_type(list(self.possible_types)[0])
             return True
 
+    def get_id(self):
+        return f"{self.row_index}-{self.col_index}"
+
+    def __str__(self):
+        return self.get_id()
+
 
 TIME_TABLE = {
     "|":2,
@@ -351,6 +369,9 @@ class PCB:
         self._load()
         self.nr_of_rows = len(self.tiles)
         self.nr_of_cols = len(self.tiles[0])
+        self.patches:list[Patch] = []
+        #self.chains:dict[str,OpenChain] = dict() not sure if needed
+        self.damaged_tile_vs_chain:dict[str,OpenChain] = dict()
 
     def _load(self):
         with open(self.input_file,"r") as input:
@@ -457,11 +478,13 @@ class PCB:
         if next_tile is None and loop_found:
             return LoopType.SINGLE_LOOP_ALL
         if next_tile is not None and loop_found:
+            print(f"Loop at {start_tile.col_index} - {start_tile.row_index}")
             return LoopType.AT_LEAST_ONE_LOOP_NOT_ALL
         
         while next_tile is not None:
             loop_found = next_tile.is_loop()
             if loop_found:
+                print(f"Loop at {next_tile.col_index} - {next_tile.row_index}")
                 return LoopType.AT_LEAST_ONE_LOOP_NOT_ALL
             next_tile = self.get_next()
         
@@ -478,7 +501,6 @@ class PCB:
             next_tile.is_loop()
             next_tile = self.get_next()
             nr +=1
-
         return nr
 
     def initial_fill_possible_types(self):
@@ -506,7 +528,6 @@ class PCB:
         self.nr_attempts = 0
         return self.solve_next(next)
 
-    
     def solve_next(self,next:Tile):
         self.nr_attempts +=1
         if (self.nr_attempts % 1000) == 0:
@@ -548,22 +569,179 @@ class PCB:
                     next.initial_fill_possible_types()
         return False
 
+    def reset_patches(self):
+        self.patches:list[Patch] = []
+        self.reset_visited()
+        self.initial_fill_possible_types()
+        self.update_connected()
+        for row in self.tiles:
+            for tile in row:
+                if tile.tile_type.damaged and not tile.visited:
+                    new_patch = Patch(self,tile)
+                    self.patches.append(new_patch)
+
+class ChainType(Enum):
+    UNDEFINED   = "Undefined"
+    INNER       = "Inner"
+    OUTER       = "Outer"
+
+class OpenChain():
+
+    def __init__(self,start_damaged_tile:Tile,start_tile:Tile,start_patch:Patch):
+        self.start_damaged_tile = start_damaged_tile
+        self.start_tile = start_tile
+
+        self.tiles:list[Tile] = []
+        self.damaged_tiles:list[Tile] = []
+        self.damaged_tiles.append(self.start_damaged_tile)
+        self.start_patch = start_patch
+        self._fill_tiles()
+        self.chain_type:ChainType = ChainType.UNDEFINED
+        self.id = ""
+        self._make_id()
+
+    def _fill_tiles(self):
+        self.tiles.append(self.start_tile)
+        current = self.start_tile
+        next    = None
+        if len(self.start_tile.connected.values()) == 1:
+            next        = list(self.start_tile.connected.values())[0]
+        while next is not None:
+            self.tiles.append(next)
+            other_connected = set(next.connected.values())
+            other_connected.remove(current)
+            current = next
+            if len(other_connected) == 1:
+                next = other_connected.pop()
+            else:
+                next = None
+
+        for direction in current.tile_type.available_directions:
+            neighbour_tile = current.get_tile_in_direction(direction)
+            if neighbour_tile.tile_type.damaged and neighbour_tile != self.start_damaged_tile:
+                self.damaged_tiles.append(neighbour_tile)
+
+    def _make_id(self):
+        size = len(self.tiles)
+        if len(self.damaged_tiles) == 2:
+            if self.damaged_tiles[0].get_id() < self.damaged_tiles[1].get_id():
+                self.id = f"{self.damaged_tiles[0]}<-{size}->{self.damaged_tiles[1]}"
+            else:
+                self.id = f"{self.damaged_tiles[1]}<-{size}->{self.damaged_tiles[0]}"
+        else:
+            self.id = f"{self.start_damaged_tile}<-{size}->UNDEFINED"
+
+class Patch():
+
+    def __init__(self,pcb:PCB,start_tile:Tile):
+        self.pcb = pcb
+        self.start_tile = start_tile
+        self.id = start_tile.get_id()
+        self.tiles_map:dict[str,Tile] = dict()
+
+        self.chains:dict[str,OpenChain] = dict()
+        self.nr_of_inner_chains = 0
+        self.nr_of_outer_chains = 0
+
+        self._add_damaged_tiles()
+        self._init_chains()
+        self._chain_counts()
+
+    def _add_damaged_tiles(self):
+        if not self.start_tile.tile_type.damaged:
+            raise(ValueError(f"Tile {self.start_tile.get_id()} is not damaged"))
+        to_do:list[Tile] = []
+        to_do.append(self.start_tile)
+        while len(to_do) > 0:
+            current = to_do.pop()
+            self.tiles_map[current.get_id()] = current
+            current.visited = True
+
+            if current.has_up:
+                if current.up.tile_type.damaged and not current.up.visited:
+                    to_do.append(current.up)
+            if current.has_down:
+                if current.down.tile_type.damaged and not current.down.visited:
+                    to_do.append(current.down)
+            if current.has_left:
+                if current.left.tile_type.damaged and not current.left.visited:
+                    to_do.append(current.left)
+            if current.has_right:
+                if current.right.tile_type.damaged and not current.right.visited:
+                    to_do.append(current.right)
+
+    def _init_chains(self):
+        for tile in self.tiles_map.values():
+            
+            if tile.get_id() in self.pcb.damaged_tile_vs_chain:
+                existing_chain = self.pcb.damaged_tile_vs_chain[tile.get_id()]
+                self.chains[existing_chain.id] = existing_chain
+                continue
+
+            new_chain = None
+            if tile.up_type.can_connect_direction(Direction.DOWN):
+                new_chain = OpenChain(tile,tile.up,self)
+            if tile.down_type.can_connect_direction(Direction.UP):
+                new_chain = OpenChain(tile,tile.down,self)
+            if tile.left_type.can_connect_direction(Direction.RIGHT):
+                new_chain = OpenChain(tile,tile.left,self)
+            if tile.right_type.can_connect_direction(Direction.LEFT):
+                new_chain = OpenChain(tile,tile.right,self)
+            if new_chain is not None:
+                self.chains[new_chain.id] = new_chain
+                self.pcb.damaged_tile_vs_chain[tile.get_id()] = new_chain
+                if len(new_chain.damaged_tiles) == 2:
+                    self.pcb.damaged_tile_vs_chain[new_chain.damaged_tiles[1].get_id()] = new_chain
+                    if new_chain.damaged_tiles[1].get_id() in self.tiles_map:
+                        new_chain.chain_type = ChainType.INNER
+                    else:
+                        new_chain.chain_type = ChainType.OUTER
+                else:
+                    print(f"Warning only one or more than 2 damaged tile in chain {new_chain.id}")
+
+    def _chain_counts(self):
+        for chain in self.chains.values():
+            if chain.chain_type == ChainType.INNER:
+                self.nr_of_inner_chains +=1
+            elif chain.chain_type == ChainType.OUTER:
+                self.nr_of_outer_chains +=1
+
+
+
 class LoopType(Enum):
     NO_LOOP                     = 1
     SINGLE_LOOP_ALL             = 2
     AT_LEAST_ONE_LOOP_NOT_ALL   = 3
 
-def dump_pcb(input_pcb:PCB,line_nums:bool =True):
+def dump_pcb(input_pcb:PCB,line_nums:bool =True,line_chars:bool=False):
     if line_nums:
         print("  :  0123456789")
     for row_index,row in enumerate(input_pcb.tiles):
         line = ''
         for tile in row:
-            line += tile.tile_type.name
+            if line_chars:
+                line += tile.tile_type.line_char
+            else:
+                line += tile.tile_type.name
         if line_nums:
             print(f"{row_index:2d} : {line}")
         else:
             print(f"{line}")
+
+def dump_stats(input_pcb:PCB,include_chain_details:bool = False):
+    print(f"Nr of rows          : {input_pcb.nr_of_rows}")
+    print(f"Nr of cols          : {input_pcb.nr_of_cols}")
+    print(f"Nr of patches found : {len(input_pcb.patches)}")
+    print(f"Nr of chains found  : {len(input_pcb.damaged_tile_vs_chain)/2}")
+
+    for patch in input_pcb.patches:
+        print(f"  patch id           : {patch.id}")
+        print(f"  nr of chains       : {len(patch.chains)}")
+        print(f"  nr of outer chains : {patch.nr_of_outer_chains}")
+        print(f"  nr of inner chains : {patch.nr_of_inner_chains}")
+        if include_chain_details:
+            for chain in patch.chains.values():
+                print(f"    chain: {chain.id} is of type {chain.chain_type.value}")
 
 def solve_part_1():
     large_pcb = PCB("input.txt")
@@ -586,10 +764,40 @@ def solve_part_2():
     print(f"Time needed part 2 is {time} microseconds")
 
 def solve_part_2_anna():
-    large_pcb = PCB("input.txt")
+    file = "input.txt"
+    large_pcb = PCB(file)
     large_pcb.repair_damaged_2()
+    
+    #dump_pcb(large_pcb,False)
+    dump_pcb(large_pcb,line_nums=False,line_chars=True)
 
-    dump_pcb(large_pcb,False)
+    large_pcb.reset_patches()
+    dump_stats(large_pcb)    
+
+
+def solve_part_2_manual_iteration():
+    file = "input_org_manual_solved.txt"
+    large_pcb = PCB(file)
+    large_pcb.repair_damaged_2()
+    
+    #dump_pcb(large_pcb,False)
+    dump_pcb(large_pcb,line_nums=False,line_chars=True)
+
+    large_pcb.update_connected()
+    loop_type = large_pcb.check_if_single_loop()
+    if loop_type == LoopType.SINGLE_LOOP_ALL:
+        print("Solved!")
+    elif loop_type == LoopType.AT_LEAST_ONE_LOOP_NOT_ALL:
+        print("Oeps, not solved but found loop")
+        print("Set manual fills of loop back to . :-(")
+        manual_filled:set[str] = set(["|","-","F","L","7","J"])
+        for row in large_pcb.tiles:
+            for tile in row:
+                if tile.visited and tile.org_name in manual_filled:
+                    tile.set_tile_type(TILE_TYPES["."])
+        dump_pcb(large_pcb,line_nums=False,line_chars=True)
+    else:
+        print("Solution might still be possible")
 
 def solve_part_2_manual():
     #manual_pcb = PCB("input_org_maual_1.txt")
@@ -643,5 +851,5 @@ if __name__ == "__main__":
     #solve_part_2()
     #solve_manual_input()
     #solve_part_2()
-    #solve_part_2_anna()
-    solve_part_2_manual()
+    solve_part_2_anna()
+    #solve_part_2_manual()

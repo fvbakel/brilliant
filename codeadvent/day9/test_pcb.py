@@ -188,3 +188,13 @@ class TestPcb(unittest.TestCase):
 
         self.assertEqual(large_pcb.calculate_print_time_in_microsec(),1853455)
 
+    def test_large_patches(self):
+        large_pcb = pcb.PCB("example_large.txt")
+        large_pcb.repair_damaged_2()
+
+        large_pcb.reset_patches()
+
+        pcb.dump_pcb(large_pcb,line_nums=False,line_chars=True)
+        pcb.dump_stats(large_pcb)
+
+        self.assertEqual(len(large_pcb.patches),2)
