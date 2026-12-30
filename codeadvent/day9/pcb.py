@@ -618,6 +618,7 @@ class PCB:
 
     def reset_patches(self):
         self.patches:list[Patch] = []
+        self.damaged_tile_vs_chain = dict()
         self.reset_visited()
         self.initial_fill_possible_types()
         self.update_connected()
@@ -825,7 +826,7 @@ def solve_part_2():
     else:
         print('Not solved')
 
-    dump_pcb(large_pcb,False)
+    dump_pcb(large_pcb,line_nums=False,line_chars=True)
 
     time = large_pcb.calculate_print_time_in_microsec()
     print(f"Time needed part 2 is {time} microseconds")
