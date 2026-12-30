@@ -157,3 +157,36 @@ solution this section:
        L7|F
        #|LJ
         L...
+
+
+After patch based solves, the patch below is unsolved:
+Patch is 138-1
+   B
+┌─┐│
+└..│
+┌..┘
+│..┐
+│..┘
+└..─A
+┌..─C
+X
+
+Manual solution:
+   B
+┌─┐│
+└7|│
+┌JL┘
+│F-┐
+│|F┘
+└JL─A
+┌--─C
+X
+
+Why not found by patch solve?
+==> was a bug
+
+After that bus was solved one patch was remaining. 
+Solving upper part of patch 16-128 always caused a loop
+created a manual input based on the original input and only solved the
+upper part of patch 16-128.
+With that input the maze could be solved

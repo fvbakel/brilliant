@@ -532,13 +532,20 @@ class PCB:
     def solve_patch_based(self):
         self.repair_damaged_2()
 
-        for limit in [4,6,8,12,16,0]:
-            if self.is_solved():
-                return True
-            print(f"Solving patches with max {limit} tiles and two outer chains")
-            while self.solve_patch_based_one_cycle(limit):
+        for max_outer_chains in [2,4]:
+            for limit in [4,6,8,12,16,0]:
+                if self.is_solved():
+                    return True
+                print(f"Solving patches with max {limit} tiles and max {max_outer_chains} outer chains")
+                while self.solve_patch_based_one_cycle(limit,max_outer_chains):
+                    dump_stats(self)
+                    pass
+
+            solved = self.is_solved()
+            if not solved:
+                print(f"Not solved after patch based solves with and max {max_outer_chains} outer chains")
+                dump_pcb(self,line_nums=False,line_chars=True)
                 dump_stats(self)
-                pass
         
         solved = self.is_solved()
         if not solved:
@@ -549,18 +556,18 @@ class PCB:
 
         return solved
 
-    def solve_patch_based_one_cycle(self,limit_size:int=0):
+    def solve_patch_based_one_cycle(self,limit_size:int=0,max_outer_chains:int=2):
         self.reset_patches()
         progress = False
         for patch in self.patches:
             if limit_size == 0 or len(patch.tiles_map) <= limit_size:
-                if self.solve_one_patch(patch):
+                if self.solve_one_patch(patch,max_outer_chains):
                     print(f"Solved patch {patch.id}")
                     progress = True
         return progress
 
-    def solve_one_patch(self,patch:Patch):
-        if patch.nr_of_outer_chains > 2:
+    def solve_one_patch(self,patch:Patch,max_outer_chains:int=2):
+        if patch.nr_of_outer_chains > max_outer_chains:
             return False
         
         next = patch.get_next_damaged()
@@ -819,14 +826,15 @@ def solve_part_1():
     print(f"Time needed is {time} microseconds")
 
 def solve_part_2():
-    large_pcb = PCB("input.txt")
+    large_pcb = PCB("input_manual.txt")
     result = large_pcb.solve_patch_based()
+
+    dump_pcb(large_pcb,line_nums=False,line_chars=True)
+
     if result:
         print('Solved')
     else:
         print('Not solved')
-
-    dump_pcb(large_pcb,line_nums=False,line_chars=True)
 
     time = large_pcb.calculate_print_time_in_microsec()
     print(f"Time needed part 2 is {time} microseconds")
@@ -844,7 +852,7 @@ def solve_part_2_anna():
 
 
 def solve_part_2_manual_iteration():
-    file = "input_org_manual_solved.txt"
+    file = "input_manual_one_patch_left.txt"
     large_pcb = PCB(file)
     large_pcb.repair_damaged_2()
     
@@ -875,7 +883,7 @@ def solve_part_2_manual():
     #dump_pcb(manual_pcb,False)
 
     #manual_pcb = PCB("input_org_manual_2_col_20_row99.txt")
-    file = "input_org_manual_3_col_63_row43.txt"
+    file = "input_manual_one_patch_left.txt"
     manual_pcb = PCB(file)
     result = manual_pcb.solve()
 
@@ -914,6 +922,13 @@ def solve_manual_input():
     print("After solve example_manual_1")
     dump_pcb(test_pcb)
 
+def pcb_to_line_chars():
+    file = "input.txt"
+    large_pcb = PCB(file)
+    large_pcb.repair_damaged_2()
+    
+    dump_pcb(large_pcb,line_nums=False,line_chars=True)
+
 if __name__ == "__main__":
     #solve_part_1()
     solve_part_2()
@@ -921,3 +936,7 @@ if __name__ == "__main__":
     #solve_part_2()
     #solve_part_2_anna()
     #solve_part_2_manual()
+    #solve_part_2_manual_iteration()
+    #pcb_to_line_chars()
+
+    

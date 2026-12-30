@@ -153,9 +153,6 @@ class TestPcb(unittest.TestCase):
         if patch_to_do is not None:
             self.assertTrue(large_pcb.solve_one_patch(patch_to_do))
 
-    
-
-
     def test_large(self):
         large_pcb = pcb.PCB("example_large.txt")
         large_pcb.repair_damaged()
