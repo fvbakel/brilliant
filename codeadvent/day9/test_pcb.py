@@ -122,6 +122,14 @@ class TestPcb(unittest.TestCase):
 
         self.assertEqual(large_pcb.calculate_print_time_in_microsec(),2663193)
 
+    def test_solve_large_patch_based(self):
+        # large pcb has 32 damaged remaining, at least 2^32 possible solutions = 4_294_967_296
+        large_pcb = pcb.PCB("example_large.txt")
+        self.assertTrue(large_pcb.solve_patch_based())
+        pcb.dump_pcb(large_pcb)
+
+        self.assertEqual(large_pcb.calculate_print_time_in_microsec(),2663193)
+
     def test_large(self):
         large_pcb = pcb.PCB("example_large.txt")
         large_pcb.repair_damaged()

@@ -518,6 +518,7 @@ class PCB:
         self.repair_damaged_2()
         self.set_non_damaged_to_frozen()
         self.update_connected()
+        self.reset_visited()
 
         start_tile = self.get_next()
         if start_tile is None:
@@ -528,10 +529,53 @@ class PCB:
         self.nr_attempts = 0
         return self.solve_next(next)
 
-    def solve_next(self,next:Tile):
+    def solve_patch_based(self):
+        self.repair_damaged_2()
+
+        for limit in [4,6,8,12,16,0]:
+            if self.is_solved():
+                return True
+            print(f"Solving patches with max {limit} tiles and two outer chains")
+            while self.solve_patch_based_one_cycle(limit):
+                dump_stats(self)
+                pass
+        
+        solved = self.is_solved()
+        if not solved:
+            print("Not solved after patch based solves. Falling back to brute force")
+            dump_pcb(self,line_nums=False,line_chars=True)
+            dump_stats(self)
+            solved = self.solve()
+
+        return solved
+
+    def solve_patch_based_one_cycle(self,limit_size:int=0):
+        self.reset_patches()
+        progress = False
+        for patch in self.patches:
+            if limit_size == 0 or len(patch.tiles_map) <= limit_size:
+                if self.solve_one_patch(patch):
+                    print(f"Solved patch {patch.id}")
+                    progress = True
+        return progress
+
+    def solve_one_patch(self,patch:Patch):
+        if patch.nr_of_outer_chains > 2:
+            return False
+        
+        next = patch.get_next_damaged()
+        if next is None:
+            return True
+        self.nr_attempts = 0
+        return self.solve_next(next,patch)
+
+    def solve_next(self,next:Tile,patch:Patch|None = None):
         self.nr_attempts +=1
         if (self.nr_attempts % 1000) == 0:
-            print(f"Try to solve col {next.col_index} row {next.row_index} in attempt {self.nr_attempts}")
+            patch_info = ""
+            if patch is not None:
+                patch_info = f"patch: {patch.id} "
+            print(f"Try to solve {patch_info}col {next.col_index} row {next.row_index} in attempt {self.nr_attempts}")
             sys.stdout.flush()
         next.initial_fill_possible_types()
         if next.repair():
@@ -557,11 +601,14 @@ class PCB:
                 next.initial_fill_possible_types()
             else:
                 # solution is still possible
-                new_next = next.get_next_damaged()
+                if patch is None:
+                    new_next = next.get_next_damaged()
+                else:
+                    new_next = patch.get_next_damaged()
                 if new_next is None:
                     # should not happen, but is solved
                     return True
-                if self.solve_next(new_next):
+                if self.solve_next(new_next,patch):
                     return True
                 else:
                     next.set_tile_type(TILE_TYPES['.'])
@@ -579,6 +626,11 @@ class PCB:
                 if tile.tile_type.damaged and not tile.visited:
                     new_patch = Patch(self,tile)
                     self.patches.append(new_patch)
+
+    def is_solved(self):
+        self.update_connected()
+        if self.check_if_single_loop() == LoopType.SINGLE_LOOP_ALL:
+            return True
 
 class ChainType(Enum):
     UNDEFINED   = "Undefined"
@@ -706,6 +758,17 @@ class Patch():
             elif chain.chain_type == ChainType.OUTER:
                 self.nr_of_outer_chains +=1
 
+    def get_next_damaged(self):
+        """
+        Could be further optimized, now just naive implementation
+        """
+        for tile in self.tiles_map.values():
+            if tile.tile_type.damaged:
+                return tile
+        return None
+
+
+
 
 
 class LoopType(Enum):
@@ -728,20 +791,24 @@ def dump_pcb(input_pcb:PCB,line_nums:bool =True,line_chars:bool=False):
         else:
             print(f"{line}")
 
-def dump_stats(input_pcb:PCB,include_chain_details:bool = False):
+def dump_stats(input_pcb:PCB,patch_details:bool = False,include_chain_details:bool = False):
     print(f"Nr of rows          : {input_pcb.nr_of_rows}")
     print(f"Nr of cols          : {input_pcb.nr_of_cols}")
     print(f"Nr of patches found : {len(input_pcb.patches)}")
     print(f"Nr of chains found  : {len(input_pcb.damaged_tile_vs_chain)/2}")
 
+    if not patch_details:
+        return
+    
     for patch in input_pcb.patches:
         print(f"  patch id           : {patch.id}")
         print(f"  nr of chains       : {len(patch.chains)}")
         print(f"  nr of outer chains : {patch.nr_of_outer_chains}")
         print(f"  nr of inner chains : {patch.nr_of_inner_chains}")
-        if include_chain_details:
-            for chain in patch.chains.values():
-                print(f"    chain: {chain.id} is of type {chain.chain_type.value}")
+        if not include_chain_details:
+            return
+        for chain in patch.chains.values():
+            print(f"    chain: {chain.id} is of type {chain.chain_type.value}")
 
 def solve_part_1():
     large_pcb = PCB("input.txt")
@@ -752,7 +819,7 @@ def solve_part_1():
 
 def solve_part_2():
     large_pcb = PCB("input.txt")
-    result = large_pcb.solve()
+    result = large_pcb.solve_patch_based()
     if result:
         print('Solved')
     else:
@@ -848,8 +915,8 @@ def solve_manual_input():
 
 if __name__ == "__main__":
     #solve_part_1()
-    #solve_part_2()
+    solve_part_2()
     #solve_manual_input()
     #solve_part_2()
-    solve_part_2_anna()
+    #solve_part_2_anna()
     #solve_part_2_manual()
