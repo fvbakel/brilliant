@@ -532,6 +532,11 @@ class PCB:
     def solve_patch_based(self):
         self.repair_damaged_2()
 
+        self.reset_patches()
+        for patch in self.patches:
+            if patch.solve_split():
+                print(f"Applied split for patch {patch.id}")
+
         for max_outer_chains in [2,4]:
             for limit in [4,6,8,12,16,0]:
                 if self.is_solved():
@@ -706,6 +711,7 @@ class Patch():
         self._add_damaged_tiles()
         self._init_chains()
         self._chain_counts()
+        
 
     def _add_damaged_tiles(self):
         if not self.start_tile.tile_type.damaged:
@@ -775,6 +781,67 @@ class Patch():
                 return tile
         return None
 
+    def solve_split(self):
+        row_count_map:dict[int,int] = dict()
+        for tile in self.tiles_map.values():
+            if tile.row_index not in row_count_map:
+                row_count_map[tile.row_index] = 0
+            row_count_map[tile.row_index] += 1
+
+        rows = sorted(row_count_map.keys())
+
+        split_row = 0
+        for row in rows:
+            if row_count_map[row] == 1:
+                split_row=row
+                break
+
+        if split_row == 0:
+            return False
+
+        # split the patch in two sets. 
+        above_tiles:set[Tile] = set()
+        below_tiles:set[Tile] = set()
+        split_tile:Tile|None = None
+        for tile in self.tiles_map.values():
+            if tile.row_index < split_row:
+                above_tiles.add(tile)
+            elif tile.row_index > split_row:
+                below_tiles.add(tile)
+            else:
+                split_tile = tile
+        
+        if split_tile is None:
+            return False
+
+        nr_of_outer_above = 0
+        for chain in self.chains.values():
+            if chain.chain_type == ChainType.OUTER:
+                if  chain.damaged_tiles[0] in above_tiles or \
+                    chain.damaged_tiles[1] in above_tiles:
+                        nr_of_outer_above += 1
+            if chain.chain_type == ChainType.INNER:
+                if  chain.damaged_tiles[0] in above_tiles and \
+                    chain.damaged_tiles[1] not in above_tiles:
+                        return False
+                if  chain.damaged_tiles[1] in above_tiles and \
+                    chain.damaged_tiles[0] not in above_tiles:
+                        return False
+
+        if nr_of_outer_above == 2:
+            # split_tile belongs to the lower part
+            if len(split_tile.possible_types) != 2:
+                return False
+            for tile_type in split_tile.possible_types:
+                if Direction.DOWN in tile_type.available_directions:
+                    split_tile.set_tile_type(tile_type)
+                    split_tile.update_connected()
+                    return True
+        return False
+
+
+
+
 
 
 
@@ -826,7 +893,7 @@ def solve_part_1():
     print(f"Time needed is {time} microseconds")
 
 def solve_part_2():
-    large_pcb = PCB("input_manual.txt")
+    large_pcb = PCB("input.txt")
     result = large_pcb.solve_patch_based()
 
     dump_pcb(large_pcb,line_nums=False,line_chars=True)

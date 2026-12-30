@@ -185,8 +185,30 @@ X
 Why not found by patch solve?
 ==> was a bug
 
-After that bus was solved one patch was remaining. 
+*** Conclusion:
+After that bug was solved one patch was remaining. 
 Solving upper part of patch 16-128 always caused a loop
 created a manual input based on the original input and only solved the
 upper part of patch 16-128.
 With that input the maze could be solved
+
+*** Key patch:
+16-128
+┐┌┐└┐#└┐└┐│┌─┘
+││└┐└─┐└┐└┘..┐
+│└..┌┐└┐│┌─..┘
+└┐..┘└─┘│└───┐
+┐│└....┐│┌┐┌┐│
+┘│┌....┘└┘└┘└┘
+┐└┘┌┐F┐┌─┐┌──┐   <- Manual F here
+┘┌.......┘│┌─┘
+┐└.......┐│└┐#
+└─┐││││..┘└┐└┐
+──┘│└┘└..┐#└┐│
+#┌─┘┌──....┐││
+┐└┐┌┘┌──┘..└┘│
+┘┌┘└┐└┐┌┐.┘┌┐│
+#└┐┌┘┌┘│└.┌┘└┘
+──┘└─┘┌┘#....┐
+──────┘┌┐└...┘
+──┐┌───┘│┌─┐┌┐
